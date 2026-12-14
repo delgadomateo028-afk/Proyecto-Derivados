@@ -33,8 +33,13 @@ def n_pdf(x: float) -> float:
 
 
 def vp_dividendos(dividendos: list[tuple[float, float]], r: float, T: float, desde: float = 0.0) -> float:
-    """VP, en t = desde, de los dividendos con fecha en (desde, T]."""
-    return sum(D * math.exp(-r * (t - desde)) for t, D in dividendos if desde < t <= T)
+    """VP, en t = desde, de los dividendos con fecha en [desde, T].
+
+    Un nodo que cae justo en la fecha de un dividendo se trata como "justo antes" del pago
+    (precio con dividendo), que es el momento en que puede convenir ejercer una call americana.
+    """
+    tol = 1e-9
+    return sum(D * math.exp(-r * (t - desde)) for t, D in dividendos if desde - tol <= t <= T + tol and t > 0)
 
 
 def _validar(S: float, K: float, T: float, sigma: float) -> None:

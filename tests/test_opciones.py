@@ -117,3 +117,14 @@ def test_paridad_con_dividendos_menciona_dividendos():
     assert out["diferencia"] < 0
     assert "Dividendos" in out["estrategia"]
     assert out["vp_div"] == pytest.approx(0.6 * math.exp(-0.09 * 2 / 12) + 0.6 * math.exp(-0.09 * 5 / 12))
+
+
+def test_ejercicio_anticipado_solo_antes_del_ultimo_dividendo():
+    # Guía ej. 2: D = 0,6 en meses 2 y 5, K = 40, r = 9 %.
+    # Condición de Hull: conviene ejercer antes de t_i solo si D > K(1 − e^(−r(t_{i+1} − t_i))):
+    # mes 2: 0,6 < 0,89 → no ; mes 5: 0,6 > 0,30 → puede convenir
+    divs = [(2 / 12, 0.6), (5 / 12, 0.6)]
+    for n in (6, 12, 60):
+        res = op.binomial(38, 40, 0.5, 0.09, 0.30, n=n, tipo=op.CALL, estilo=op.AMERICANA, dividendos=divs, guardar_arbol=True)
+        tiempos = [round(i * res.dt, 4) for i, e in enumerate(res.arbol_ejercicio[:-1]) if e.any()]
+        assert tiempos == [round(5 / 12, 4)]
