@@ -86,20 +86,68 @@ def test_forward_instantanea_curva_plana():
     assert ts.forward_instantanea([1, 2, 3], [0.05, 0.05, 0.05], 1.7) == pytest.approx(0.05)
 
 
+# ---------------------------- Convenciones ---------------------------- #
+from finanzas import convenciones as cv
+
+
+@pytest.mark.parametrize("conv,m", [(cv.SIMPLE, 1), (cv.COMPUESTA, 1), (cv.COMPUESTA, 4), (cv.CONTINUA, 1)])
+def test_ida_y_vuelta(conv, m):
+    R, t = 0.06, 1.75
+    assert cv.tasa_desde_factor(cv.factor(R, t, conv, m), t, conv, m) == pytest.approx(R)
+
+
+def test_equivalencias_conocidas():
+    # 10 % continua = e^0,1 − 1 = 10,517 % efectiva anual
+    assert cv.convertir(0.10, 1, cv.CONTINUA, cv.COMPUESTA, m_a=1) == pytest.approx(math.exp(0.1) - 1)
+    # A un año, simple = compuesta anual
+    assert cv.convertir(0.08, 1, cv.SIMPLE, cv.COMPUESTA, m_a=1) == pytest.approx(0.08)
+
+
+def test_forward_simple():
+    # (1 + R2·T2) = (1 + R1·T1)(1 + R_F·τ)
+    RF = ts.forward_entre(0.04, 0.5, 0.05, 1.0, cv.SIMPLE)
+    assert (1 + 0.05) == pytest.approx((1 + 0.04 * 0.5) * (1 + RF * 0.5))
+
+
+def test_forward_no_depende_de_la_convencion():
+    # Misma curva expresada en dos convenciones → misma forward (en factor)
+    R1c, R2c, T1, T2 = 0.04, 0.05, 1, 3
+    R1s, R2s = cv.convertir(R1c, T1, cv.CONTINUA, cv.SIMPLE), cv.convertir(R2c, T2, cv.CONTINUA, cv.SIMPLE)
+    RFc = ts.forward_entre(R1c, T1, R2c, T2)
+    RFs = ts.forward_entre(R1s, T1, R2s, T2, cv.SIMPLE)
+    assert cv.factor(RFc, 2) == pytest.approx(cv.factor(RFs, 2, cv.SIMPLE))
+
+
 # ---------------------------- FRA ---------------------------- #
-def test_fra_vale_cero_a_tasa_forward():
-    R_K = fra.tasa_fra_justa(0.03, 1, 0.04, 2)
-    res = fra.valorizar_fra(1_000_000, R_K, 1, 2, 0.03, 0.04, fra.RECIBE_FIJA)
+@pytest.mark.parametrize("conv,m", [(cv.SIMPLE, 1), (cv.COMPUESTA, 2), (cv.CONTINUA, 1)])
+def test_fra_vale_cero_a_tasa_forward(conv, m):
+    base = fra.valorizar_fra(1e6, 0.05, 1, 2, 0.03, 0.04, fra.RECIBE_FIJA, conv_fra=conv, m_fra=m)
+    res = fra.valorizar_fra(1e6, base.R_F, 1, 2, 0.03, 0.04, fra.RECIBE_FIJA, conv_fra=conv, m_fra=m)
     assert res.valor == pytest.approx(0, abs=1e-6)
 
 
-def test_fra_replica_igual_formula_cerrada():
+def test_fra_continuo_igual_formula_cerrada():
     L, R_K, T1, T2, R1, R2 = 100e6, 0.058, 1.5, 2.0, 0.05, 0.053
     res = fra.valorizar_fra(L, R_K, T1, T2, R1, R2, fra.RECIBE_FIJA)
     cerrada = L * (math.exp(R_K * res.tau) - math.exp(res.R_F * res.tau)) * math.exp(-R2 * T2)
     assert res.valor == pytest.approx(cerrada, rel=1e-12)
-    # Aproximación lineal cercana pero no idéntica
-    assert res.valor_aprox_hull == pytest.approx(res.valor, rel=0.05)
+    assert res.valor == pytest.approx(-185_363, abs=1)
+
+
+def test_fra_simple_es_la_formula_de_hull():
+    L, R_K, T1, T2, R1, R2 = 100e6, 0.058, 1.5, 2.0, 0.05, 0.053
+    res = fra.valorizar_fra(L, R_K, T1, T2, R1, R2, fra.RECIBE_FIJA, conv_fra=cv.SIMPLE)
+    hull = L * (R_K - res.R_F) * res.tau * math.exp(-R2 * T2)
+    assert res.valor == pytest.approx(hull, rel=1e-12)
+
+
+def test_fra_misma_tasa_en_distintas_convenciones_mismo_valor():
+    # R_K continua convertida a simple del período → el FRA vale lo mismo
+    args = (100e6, 0.058, 1.5, 2.0, 0.05, 0.053, fra.RECIBE_FIJA)
+    cont = fra.valorizar_fra(*args)
+    RK_s = cv.convertir(0.058, 0.5, cv.CONTINUA, cv.SIMPLE)
+    simp = fra.valorizar_fra(100e6, RK_s, 1.5, 2.0, 0.05, 0.053, fra.RECIBE_FIJA, conv_fra=cv.SIMPLE)
+    assert simp.valor == pytest.approx(cont.valor, rel=1e-12)
 
 
 def test_fra_posiciones_opuestas():
@@ -108,7 +156,8 @@ def test_fra_posiciones_opuestas():
     assert a.valor == pytest.approx(-b.valor)
 
 
-def test_liquidacion_signo():
+@pytest.mark.parametrize("conv", cv.CONVENCIONES)
+def test_liquidacion_signo(conv):
     # Si la tasa de mercado sube sobre la fija, gana quien paga fija
-    assert fra.liquidacion(1e6, 0.05, 0.06, 0.5, fra.PAGA_FIJA) > 0
-    assert fra.liquidacion(1e6, 0.05, 0.06, 0.5, fra.RECIBE_FIJA) < 0
+    assert fra.liquidacion(1e6, 0.05, 0.06, 0.5, fra.PAGA_FIJA, conv=conv) > 0
+    assert fra.liquidacion(1e6, 0.05, 0.06, 0.5, fra.RECIBE_FIJA, conv=conv) < 0

@@ -12,7 +12,7 @@ App en **Python + Streamlit** para:
 2. **Tasas forward:** a partir de una curva spot cero cupón calcula las forwards de cada tramo y entre dos plazos cualquiera, y las grafica.
 3. **FRA:** valoriza tu posición (pagas o recibes la fija), muestra la réplica con bonos cero cupón y la sensibilidad a tasas.
 
-Todas las tasas están en **capitalización continua** y los plazos en **años**.
+En las páginas de **tasas forward** y **FRA** puedes elegir la convención de tasas: **simple**, **compuesta** (m = 1, 2, 4 o 12) o **continua**. La página de forwards usa capitalización continua (r, q, u, y). Los plazos están en **años**.
 
 ## Cómo correrla en VS Code
 
@@ -37,6 +37,7 @@ finanzas/              # motor de cálculo (sin Streamlit, testeable)
   forwards.py          #   4 casos + réplica + arbitraje
   tasas.py             #   tasas forward desde la curva spot
   fra.py               #   valorización y liquidación de FRA
+  convenciones.py      #   simple / compuesta / continua y conversiones
 vistas/                # páginas de la app
 tests/                 # pruebas: ejemplos de Hull + humo de cada página
 ```
@@ -51,7 +52,9 @@ tests/                 # pruebas: ejemplos de Hull + humo de cada página
 | Commodity | F = (S + U)·e^((r − C.A.)T), con C.A. = y − u |
 | Valor de un forward largo | f = (F − K)·e^(−rT) |
 | Tasa forward | R_F = (R₂T₂ − R₁T₁) / (T₂ − T₁) |
-| FRA (recibe fija) | V = L·(e^(R_K·τ) − e^(R_F·τ))·e^(−R₂T₂), τ = T₂ − T₁ |
+| Tasa forward (cualquier convención) | A(R₂, T₂) = A(R₁, T₁)·A(R_F, T₂ − T₁) |
+| FRA (recibe fija) | V = L·[A(R_K, τ) − A(R_F, τ)]·P₂, τ = T₂ − T₁ |
+| Factor A(R, t) | simple 1 + R·t · compuesta (1 + R/m)^(m·t) · continua e^(R·t) |
 
 ## Publicarla
 

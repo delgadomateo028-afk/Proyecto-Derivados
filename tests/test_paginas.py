@@ -42,3 +42,14 @@ def test_pagina_fra_manual():
 def test_inicio():
     at = _app("vistas/inicio.py")
     assert not at.exception
+
+
+@pytest.mark.parametrize("conv", ["Simple", "Compuesta", "Continua"])
+def test_convenciones_en_tasas_y_fra(conv):
+    at = _app("vistas/pag_tasas.py")
+    at.radio(key="conv_curva").set_value(conv).run()
+    assert not at.exception
+    at.switch_page("vistas/pag_fra.py").run()
+    at.radio(key="conv_fra").set_value(conv).run()
+    assert not at.exception
+    assert any(m.label == "Valor de tu posición" for m in at.metric)
