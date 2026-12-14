@@ -1,0 +1,14 @@
+"""Punto de entrada: streamlit run app.py"""
+import streamlit as st
+
+st.set_page_config(page_title="Forwards y FRA", page_icon="📈", layout="wide")
+
+paginas = st.navigation(
+    [
+        st.Page("vistas/inicio.py", title="Inicio", icon="🏠", default=True),
+        st.Page("vistas/pag_forwards.py", title="Forwards: valorización y réplica", icon="⚖️"),
+        st.Page("vistas/pag_tasas.py", title="Tasas forward desde la curva spot", icon="📈"),
+        st.Page("vistas/pag_fra.py", title="Valorización de un FRA", icon="🏦"),
+    ]
+)
+paginas.run()

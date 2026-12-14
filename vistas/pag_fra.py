@@ -1,0 +1,143 @@
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+from finanzas import fra
+from finanzas import tasas as ts
+from vistas.graficos import SERIE, estilo
+
+st.title("Valorización de un FRA")
+st.caption(
+    "Nocional L, tasa fija R_K, período [T1, T2]. La tasa variable R_M se observa en T1. "
+    "Todo en capitalización continua; T1 y T2 se miden desde HOY (fecha de valorización)."
+)
+
+# ----------------------------- Contrato ----------------------------- #
+st.subheader("Tu posición")
+posicion = st.radio("Posición", [fra.PAGA_FIJA, fra.RECIBE_FIJA], horizontal=True)
+c1, c2, c3, c4 = st.columns(4)
+L = c1.number_input("Nocional L", min_value=1.0, value=100_000_000.0, step=1_000_000.0, format="%.0f")
+R_K = c2.number_input("Tasa fija pactada R_K (%)", value=5.80, step=0.05, format="%.4f") / 100
+T1 = c3.number_input("T1: inicio del período (años)", min_value=0.0, value=1.5, step=0.25, format="%.4f")
+T2 = c4.number_input("T2: fin del período (años)", min_value=0.0001, value=2.0, step=0.25, format="%.4f")
+
+if T2 <= T1:
+    st.error("T2 debe ser mayor que T1.")
+    st.stop()
+
+# ----------------------------- Tasas de mercado ----------------------------- #
+st.subheader("Tasas spot de hoy")
+hay_curva = "curva" in st.session_state
+fuente = st.radio(
+    "¿De dónde saco R1 y R2?",
+    ["Ingresarlas a mano", "Interpolar desde la curva de la página de tasas forward"],
+    horizontal=True,
+    index=1 if hay_curva else 0,
+)
+if fuente.startswith("Interpolar"):
+    if not hay_curva:
+        st.warning("Primero abre la página «Tasas forward desde la curva spot» para definir una curva.")
+        st.stop()
+    plazos, tasas = st.session_state["curva"]
+    R1 = ts.interpolar(plazos, tasas, T1) if T1 > 0 else 0.0
+    R2 = ts.interpolar(plazos, tasas, T2)
+    st.caption(f"R1 = R({T1:g}) = {R1*100:.4f} %   ·   R2 = R({T2:g}) = {R2*100:.4f} %   (interpolación lineal)")
+else:
+    k1, k2 = st.columns(2)
+    R1 = k1.number_input("R1: tasa spot a T1 (%)", value=5.00, step=0.05, format="%.4f", disabled=T1 == 0) / 100
+    R2 = k2.number_input("R2: tasa spot a T2 (%)", value=5.30, step=0.05, format="%.4f") / 100
+
+res = fra.valorizar_fra(L, R_K, T1, T2, R1, R2, posicion)
+
+# ----------------------------- Resultados ----------------------------- #
+st.subheader("Resultado")
+m1, m2, m3 = st.columns(3)
+m1.metric("Tasa forward R_F (FRA justo hoy)", f"{res.R_F*100:.4f} %")
+m2.metric("Valor de tu posición", f"{res.valor:,.0f}")
+m3.metric("Aprox. lineal de Hull", f"{res.valor_aprox_hull:,.0f}",
+          delta=f"{res.valor_aprox_hull - res.valor:,.0f} vs exacto", delta_color="off")
+
+if res.valor > 0:
+    st.success("Tu posición tiene valor positivo: la tasa fija que pactaste te favorece frente a la forward de hoy.")
+elif res.valor < 0:
+    st.error("Tu posición tiene valor negativo: la tasa fija que pactaste te perjudica frente a la forward de hoy.")
+
+st.latex(
+    rf"V_{{\text{{recibe fija}}}} = L\left(e^{{R_K\tau}} - e^{{R_F\tau}}\right)e^{{-R_2T_2}}"
+    rf",\quad \tau={res.tau:g},\; R_F={res.R_F*100:.4f}\%"
+)
+st.caption(
+    "La «aproximación lineal» es la fórmula de Hull L·(R_K − R_F)·τ·e^(−R2·T2). Es exacta cuando las tasas "
+    "se expresan con capitalización τ; si todo está en capitalización continua, la fórmula exponencial es la consistente."
+)
+
+# ----------------------------- Réplica ----------------------------- #
+st.subheader("Réplica con bonos cero cupón")
+s = res.signo
+etiqueta = "recibe" if s == 1 else "paga"
+tabla = pd.DataFrame(
+    [
+        {
+            "Instrumento": f"{'Prestar' if s == 1 else 'Pedir prestado'} L en T1",
+            "Flujo en T1": s * res.flujo_T1,
+            "Flujo en T2": 0.0,
+            "VP hoy": s * res.vp_flujo_T1,
+        },
+        {
+            "Instrumento": f"{'Recibir' if s == 1 else 'Pagar'} L·e^(R_K·τ) en T2",
+            "Flujo en T1": 0.0,
+            "Flujo en T2": s * res.flujo_T2,
+            "VP hoy": s * res.vp_flujo_T2,
+        },
+        {"Instrumento": "Total = valor del FRA", "Flujo en T1": s * res.flujo_T1, "Flujo en T2": s * res.flujo_T2, "VP hoy": res.valor},
+    ]
+)
+st.dataframe(
+    tabla.style.format({"Flujo en T1": "{:,.0f}", "Flujo en T2": "{:,.0f}", "VP hoy": "{:,.0f}"}),
+    hide_index=True,
+    width="stretch",
+)
+st.caption(
+    f"Quien {etiqueta} la fija queda, en términos económicos, "
+    f"{'prestando' if s == 1 else 'endeudándose'} L entre T1 y T2 a la tasa R_K. "
+    "El flujo de T1 se descuenta con R1 y el de T2 con R2."
+)
+
+# ----------------------------- Gráficos ----------------------------- #
+st.subheader("Sensibilidad")
+g1, g2 = st.columns(2)
+
+with g1:
+    RM = np.linspace(max(res.R_F - 0.03, -0.01), res.R_F + 0.03, 121)
+    liq_T1 = [fra.liquidacion(L, R_K, x, res.tau, posicion, en_T1=True) for x in RM]
+    liq_T2 = [fra.liquidacion(L, R_K, x, res.tau, posicion, en_T1=False) for x in RM]
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=RM * 100, y=liq_T2, name="Pago en T2", line=dict(color=SERIE[0]),
+                             hovertemplate="%{y:,.0f}<extra>Pago en T2</extra>"))
+    fig.add_trace(go.Scatter(x=RM * 100, y=liq_T1, name="Liquidado en T1 (descontado a R_M)", line=dict(color=SERIE[1]),
+                             hovertemplate="%{y:,.0f}<extra>Liquidado en T1</extra>"))
+    fig.add_hline(y=0, line=dict(color="gray", width=1))
+    fig.add_vline(x=R_K * 100, line=dict(color="gray", dash="dot", width=1), annotation_text="R_K")
+    estilo(fig, "Tasa de mercado observada en T1, R_M (%)", "Pago")
+    st.markdown("**Pago del FRA según R_M**")
+    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+
+with g2:
+    shifts = np.linspace(-200, 200, 81)  # puntos base
+    valores = [fra.valorizar_fra(L, R_K, T1, T2, R1 + d / 1e4, R2 + d / 1e4, posicion).valor for d in shifts]
+    fig2 = go.Figure()
+    fig2.add_trace(go.Scatter(x=shifts, y=valores, name="Valor del FRA", line=dict(color=SERIE[0]),
+                              hovertemplate="%{x:+.0f} pb → %{y:,.0f}<extra></extra>"))
+    fig2.add_trace(go.Scatter(x=[0], y=[res.valor], mode="markers", name="Hoy",
+                              marker=dict(size=10, color=SERIE[0], line=dict(color="white", width=2))))
+    fig2.add_hline(y=0, line=dict(color="gray", width=1))
+    estilo(fig2, "Desplazamiento paralelo de la curva (pb)", "Valor hoy")
+    fig2.update_layout(showlegend=False)
+    st.markdown("**Valor ante un shock paralelo de tasas**")
+    st.plotly_chart(fig2, width="stretch", config={"displayModeBar": False})
+
+st.caption(
+    "Con un shock paralelo, la forward R_F se mueve exactamente lo mismo (R_F = (R2T2 − R1T1)/τ). "
+    "Por eso quien paga fija gana cuando las tasas suben."
+)
