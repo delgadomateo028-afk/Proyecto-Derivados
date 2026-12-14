@@ -47,9 +47,38 @@ def test_inicio():
 @pytest.mark.parametrize("conv", ["Simple", "Compuesta", "Continua"])
 def test_convenciones_en_tasas_y_fra(conv):
     at = _app("vistas/pag_tasas.py")
-    at.radio(key="conv_curva").set_value(conv).run()
+    at.radio(key="in_conv_curva").set_value(conv).run()
     assert not at.exception
     at.switch_page("vistas/pag_fra.py").run()
-    at.radio(key="conv_fra").set_value(conv).run()
+    at.radio(key="in_conv_fra").set_value(conv).run()
     assert not at.exception
     assert any(m.label == "Valor de tu posición" for m in at.metric)
+
+
+def test_valores_se_mantienen_al_cambiar_de_pagina():
+    at = _app("vistas/pag_fra.py")
+    at.number_input(key="in_fra_L").set_value(2000.0).run()
+    at.number_input(key="in_fra_RK").set_value(8.5).run()
+    at.radio(key="in_conv_fra").set_value("Continua").run()
+    at.switch_page("vistas/pag_tasas.py").run()
+    at.number_input(key="in_tas_T1").set_value(3.0).run()
+    at.switch_page("vistas/pag_forwards.py").run()
+    at.switch_page("vistas/pag_fra.py").run()
+    assert not at.exception
+    assert at.number_input(key="in_fra_L").value == 2000.0
+    assert at.number_input(key="in_fra_RK").value == 8.5
+    assert at.radio(key="in_conv_fra").value == "Continua"
+    at.switch_page("vistas/pag_tasas.py").run()
+    assert at.number_input(key="in_tas_T1").value == 3.0
+
+
+def test_ejercicio_fra_guia():
+    """Ejercicio: FRA de 2000 MM, pedir prestado entre años 3 y 5; se valoriza un año después."""
+    at = _app("vistas/pag_fra.py")
+    at.radio(key="in_conv_fra").set_value("Continua").run()
+    for k, v in {"in_fra_L": 2000.0, "in_fra_RK": 8.5, "in_fra_T1": 2.0, "in_fra_T2": 4.0,
+                 "in_fra_R1": 5.5, "in_fra_R2": 6.5}.items():
+        at.number_input(key=k).set_value(v).run()
+    assert not at.exception
+    valor = next(m.value for m in at.metric if m.label == "Valor de tu posición")
+    assert valor == "-36.19"

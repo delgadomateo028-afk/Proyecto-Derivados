@@ -5,6 +5,7 @@ import streamlit as st
 
 from finanzas import forwards as fw
 from vistas.graficos import SERIE, estilo
+from vistas.widgets import clave, editor_persistente
 
 st.title("Forwards: valorización y réplica")
 
@@ -14,26 +15,26 @@ CASOS = [
     "Activo con dividendos discretos",
     "Commodity",
 ]
-caso = st.radio("Tipo de subyacente", CASOS, horizontal=True)
+caso = st.radio("Tipo de subyacente", CASOS, horizontal=True, key=clave("fw_caso", CASOS[0]))
 
 # ----------------------------- Parámetros ----------------------------- #
 st.subheader("Parámetros")
 c1, c2, c3 = st.columns(3)
-S = c1.number_input("Precio spot S", min_value=0.0001, value=100.0, step=1.0, format="%.4f")
-r = c2.number_input("Tasa libre de riesgo r (% continua)", value=5.0, step=0.25, format="%.4f") / 100
-T = c3.number_input("Plazo remanente T (años)", min_value=0.0001, value=1.0, step=0.25, format="%.4f")
+S = c1.number_input("Precio spot S", min_value=0.0001, step=1.0, format="%.4f", key=clave("fw_S", 100.0))
+r = c2.number_input("Tasa libre de riesgo r (% continua)", key=clave("fw_r", 5.0), step=0.25, format="%.4f") / 100
+T = c3.number_input("Plazo remanente T (años)", min_value=0.0001, key=clave("fw_T", 1.0), step=0.25, format="%.4f")
 
 kwargs: dict = {}
 if caso == CASOS[1]:
-    q = st.number_input("Dividend yield q (% continuo, del período remanente)", value=2.0, step=0.25, format="%.4f") / 100
+    q = st.number_input("Dividend yield q (% continuo, del período remanente)", key=clave("fw_q", 2.0), step=0.25, format="%.4f") / 100
     kwargs = {"q": q}
 elif caso == CASOS[2]:
     st.markdown("**Dividendos** (t en años desde hoy). Edita, agrega o borra filas.")
-    df_div = st.data_editor(
+    df_div = editor_persistente(
+        "dividendos",
         pd.DataFrame({"t (años)": [0.25, 0.75], "Monto D": [1.0, 1.0]}),
         num_rows="dynamic",
         width="stretch",
-        key="tabla_div",
     )
     divs = [
         (float(t), float(d))
@@ -43,10 +44,10 @@ elif caso == CASOS[2]:
     kwargs = {"dividendos": divs}
 elif caso == CASOS[3]:
     k1, k2, k3 = st.columns(3)
-    u = k1.number_input("Almacenamiento proporcional u (% continuo)", value=1.0, step=0.25, format="%.4f") / 100
-    U = k2.number_input("Almacenamiento fijo en VP (U)", min_value=0.0, value=0.0, step=0.5, format="%.4f")
-    y = k3.number_input("Convenience yield y (% continuo)", value=0.0, step=0.25, format="%.4f") / 100
-    es_consumo = st.toggle("Es un commodity de consumo (no de inversión)", value=True)
+    u = k1.number_input("Almacenamiento proporcional u (% continuo)", key=clave("fw_u", 1.0), step=0.25, format="%.4f") / 100
+    U = k2.number_input("Almacenamiento fijo en VP (U)", min_value=0.0, key=clave("fw_U", 0.0), step=0.5, format="%.4f")
+    y = k3.number_input("Convenience yield y (% continuo)", key=clave("fw_y", 0.0), step=0.25, format="%.4f") / 100
+    es_consumo = st.toggle("Es un commodity de consumo (no de inversión)", key=clave("fw_consumo", True))
     kwargs = {"u": u, "U": U, "y": y}
 
 funciones = {
@@ -59,8 +60,8 @@ funcion = funciones[caso]
 
 st.markdown("**Contrato existente (opcional).** Para valorizar un forward pactado antes, ingresa su K.")
 v1, v2 = st.columns(2)
-usar_K = v1.toggle("Tengo un contrato con precio de entrega K", value=True)
-K = v2.number_input("Precio de entrega K", value=100.0, step=1.0, format="%.4f", disabled=not usar_K)
+usar_K = v1.toggle("Tengo un contrato con precio de entrega K", key=clave("fw_usarK", True))
+K = v2.number_input("Precio de entrega K", key=clave("fw_K", 100.0), step=1.0, format="%.4f", disabled=not usar_K)
 
 try:
     res = funcion(S=S, r=r, T=T, K=K if usar_K else None, **kwargs)
@@ -100,7 +101,7 @@ st.caption(
 
 # ----------------------------- Arbitraje ----------------------------- #
 with st.expander("Detectar arbitraje con un F de mercado", expanded=False):
-    F_mkt = st.number_input("F observado en el mercado", value=round(res.F * 1.01, 4), format="%.4f")
+    F_mkt = st.number_input("F observado en el mercado", format="%.4f", key=clave("fw_Fmkt", round(res.F * 1.01, 4)))
     out = fw.analizar_arbitraje(F_mkt, res.F, r, T, es_consumo=(caso == CASOS[3] and es_consumo))
     if out["ganancia_T"] == 0:
         st.success(out["estrategia"])

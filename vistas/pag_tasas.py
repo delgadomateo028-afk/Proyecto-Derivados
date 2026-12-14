@@ -6,7 +6,7 @@ import streamlit as st
 from finanzas import convenciones as cv
 from finanzas import tasas as ts
 from vistas.graficos import SERIE, estilo
-from vistas.widgets import latex_factor, selector_convencion
+from vistas.widgets import clave, editor_persistente, latex_factor, selector_convencion
 
 st.title("Tasas forward desde la curva spot")
 st.caption("Tasas cero cupón. La curva queda guardada para usarla en la página del FRA.")
@@ -18,15 +18,23 @@ conv, m = selector_convencion(
 )
 
 # ----------------------------- Curva ----------------------------- #
-ejemplo = st.selectbox("Partir desde una curva de ejemplo (ilustrativa)", list(ts.CURVAS_EJEMPLO))
+ejemplo = st.selectbox(
+    "Partir desde una curva de ejemplo (ilustrativa)", list(ts.CURVAS_EJEMPLO), key=clave("tas_ejemplo", list(ts.CURVAS_EJEMPLO)[0])
+)
 plazos0, tasas0 = ts.CURVAS_EJEMPLO[ejemplo]
+df_ejemplo = pd.DataFrame({"Plazo (años)": plazos0, "Tasa spot (%)": [x * 100 for x in tasas0]})
 
+# Al elegir otro ejemplo se reemplaza la curva; volver a la página NO la reemplaza
 if st.session_state.get("ejemplo_actual") != ejemplo:
+    if "ejemplo_actual" in st.session_state:
+        st.session_state["df_curva"] = df_ejemplo
+        st.session_state["version_curva"] = st.session_state.get("version_curva", 0) + 1
     st.session_state["ejemplo_actual"] = ejemplo
-    st.session_state["curva_df"] = pd.DataFrame({"Plazo (años)": plazos0, "Tasa spot (%)": [x * 100 for x in tasas0]})
 
 st.markdown("**Curva spot** — edita, agrega o borra puntos:")
-df = st.data_editor(st.session_state["curva_df"], num_rows="dynamic", width="stretch", key=f"editor_{ejemplo}")
+df = editor_persistente(
+    "curva", df_ejemplo, version=st.session_state.get("version_curva", 0), num_rows="dynamic", width="stretch"
+)
 df = df.dropna()
 
 try:
@@ -52,8 +60,8 @@ st.dataframe(tabla_fmt, hide_index=True, width="stretch")
 st.subheader("Forward entre dos plazos cualquiera")
 t_max = max(plazos)
 c1, c2 = st.columns(2)
-T1 = c1.number_input("T1 (años)", min_value=0.0, max_value=float(t_max), value=min(1.0, t_max / 2), step=0.25)
-T2 = c2.number_input("T2 (años)", min_value=0.0001, max_value=float(t_max) * 2, value=min(2.0, t_max), step=0.25)
+T1 = c1.number_input("T1 (años)", min_value=0.0, step=0.25, key=clave("tas_T1", min(1.0, t_max / 2)))
+T2 = c2.number_input("T2 (años)", min_value=0.0001, step=0.25, key=clave("tas_T2", min(2.0, t_max)))
 
 if T2 <= T1:
     st.error("T2 debe ser mayor que T1.")
@@ -91,7 +99,7 @@ if T2 > t_max or T1 < min(plazos):
 
 # ----------------------------- Gráfico ----------------------------- #
 st.subheader("Gráfico")
-mostrar_inst = st.toggle("Mostrar forward instantánea f(t) = −d ln P(t)/dt (siempre en continua)", value=False)
+mostrar_inst = st.toggle("Mostrar forward instantánea f(t) = −d ln P(t)/dt (siempre en continua)", key=clave("tas_inst", False))
 
 ts_sorted = sorted(zip(plazos, tasas))
 xs_step, ys_step = [], []

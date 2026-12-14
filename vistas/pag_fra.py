@@ -7,7 +7,7 @@ from finanzas import convenciones as cv
 from finanzas import fra
 from finanzas import tasas as ts
 from vistas.graficos import SERIE, estilo
-from vistas.widgets import latex_factor, selector_convencion
+from vistas.widgets import clave, latex_factor, selector_convencion
 
 st.title("Valorización de un FRA")
 st.caption(
@@ -17,7 +17,7 @@ st.caption(
 
 # ----------------------------- Contrato ----------------------------- #
 st.subheader("Tu posición")
-posicion = st.radio("Posición", [fra.PAGA_FIJA, fra.RECIBE_FIJA], horizontal=True)
+posicion = st.radio("Posición", [fra.PAGA_FIJA, fra.RECIBE_FIJA], horizontal=True, key=clave("fra_pos", fra.PAGA_FIJA))
 conv_fra, m_fra = selector_convencion(
     "Convención de la tasa del FRA (R_K y R_M)",
     key="conv_fra",
@@ -25,10 +25,10 @@ conv_fra, m_fra = selector_convencion(
     ayuda="En el mercado los FRA se cotizan con tasa simple del período (ej. Act/360).",
 )
 c1, c2, c3, c4 = st.columns(4)
-L = c1.number_input("Nocional L", min_value=1.0, value=100_000_000.0, step=1_000_000.0, format="%.0f")
-R_K = c2.number_input(f"Tasa fija R_K (% {cv.nombre(conv_fra, m_fra)})", value=5.80, step=0.05, format="%.4f") / 100
-T1 = c3.number_input("T1: inicio del período (años)", min_value=0.0, value=1.5, step=0.25, format="%.4f")
-T2 = c4.number_input("T2: fin del período (años)", min_value=0.0001, value=2.0, step=0.25, format="%.4f")
+L = c1.number_input("Nocional L", min_value=1.0, key=clave("fra_L", 100_000_000.0), step=1_000_000.0, format="%.0f")
+R_K = c2.number_input(f"Tasa fija R_K (% {cv.nombre(conv_fra, m_fra)})", step=0.05, format="%.4f", key=clave("fra_RK", 5.80)) / 100
+T1 = c3.number_input("T1: inicio del período (años)", min_value=0.0, key=clave("fra_T1", 1.5), step=0.25, format="%.4f")
+T2 = c4.number_input("T2: fin del período (años)", min_value=0.0001, key=clave("fra_T2", 2.0), step=0.25, format="%.4f")
 
 if T2 <= T1:
     st.error("T2 debe ser mayor que T1.")
@@ -41,7 +41,7 @@ fuente = st.radio(
     "¿De dónde saco R1 y R2?",
     ["Ingresarlas a mano", "Interpolar desde la curva de la página de tasas forward"],
     horizontal=True,
-    index=1 if hay_curva else 0,
+    key=clave("fra_fuente", "Ingresarlas a mano"),
 )
 if fuente.startswith("Interpolar"):
     if not hay_curva:
@@ -57,8 +57,8 @@ if fuente.startswith("Interpolar"):
 else:
     conv_spot, m_spot = selector_convencion("Convención de R1 y R2", key="conv_spot_fra")
     k1, k2 = st.columns(2)
-    R1 = k1.number_input("R1: tasa spot a T1 (%)", value=5.00, step=0.05, format="%.4f", disabled=T1 == 0) / 100
-    R2 = k2.number_input("R2: tasa spot a T2 (%)", value=5.30, step=0.05, format="%.4f") / 100
+    R1 = k1.number_input("R1: tasa spot a T1 (%)", key=clave("fra_R1", 5.00), step=0.05, format="%.4f", disabled=T1 == 0) / 100
+    R2 = k2.number_input("R2: tasa spot a T2 (%)", key=clave("fra_R2", 5.30), step=0.05, format="%.4f") / 100
 
 try:
     res = fra.valorizar_fra(L, R_K, T1, T2, R1, R2, posicion, conv_spot, m_spot, conv_fra, m_fra)
@@ -70,7 +70,7 @@ except ValueError as e:
 st.subheader("Resultado")
 m1, m2, m3 = st.columns(3)
 m1.metric(f"Tasa forward R_F ({cv.nombre(conv_fra, m_fra)})", f"{res.R_F*100:.4f} %")
-m2.metric("Valor de tu posición", f"{res.valor:,.0f}")
+m2.metric("Valor de tu posición", f"{res.valor:,.2f}")
 m3.metric("R_K − R_F", f"{(R_K - res.R_F)*1e4:+.1f} pb")
 
 if res.valor > 0:
@@ -122,7 +122,7 @@ tabla = pd.DataFrame(
     ]
 )
 st.dataframe(
-    tabla.style.format({"Flujo en T1": "{:,.0f}", "Flujo en T2": "{:,.0f}", "VP hoy": "{:,.0f}"}),
+    tabla.style.format({"Flujo en T1": "{:,.2f}", "Flujo en T2": "{:,.2f}", "VP hoy": "{:,.2f}"}),
     hide_index=True,
     width="stretch",
 )
