@@ -109,3 +109,11 @@ def test_arboles_pequenos(n):
     res = op.binomial(50, 50, 1, 0.05, 0.3, n=n, tipo=op.PUT, estilo=op.AMERICANA)
     assert res.precio > 0
     assert ("Delta" in res.griegas) == (n >= 2)
+
+
+def test_paridad_con_dividendos_menciona_dividendos():
+    divs = [(2 / 12, 0.6), (5 / 12, 0.6)]
+    out = op.paridad_put_call(3, 5, 38, 40, 0.5, 0.09, dividendos=divs)
+    assert out["diferencia"] < 0
+    assert "Dividendos" in out["estrategia"]
+    assert out["vp_div"] == pytest.approx(0.6 * math.exp(-0.09 * 2 / 12) + 0.6 * math.exp(-0.09 * 5 / 12))

@@ -249,7 +249,8 @@ def paridad_put_call(
     c: float, p: float, S: float, K: float, T: float, r: float, q: float = 0.0, dividendos=None
 ) -> dict:
     """c + K·e^(−rT) = p + S·e^(−qT) − VP(div)."""
-    S_aj = (S - vp_dividendos(dividendos or [], r, T)) * math.exp(-q * T)
+    D = vp_dividendos(dividendos or [], r, T)
+    S_aj = (S - D) * math.exp(-q * T)
     izq = c + K * math.exp(-r * T)
     der = p + S_aj
     dif = izq - der
@@ -265,7 +266,18 @@ def paridad_put_call(
             "c + K·e^(−rT) < p + S: el lado de la put está caro. COMPRAR la call, VENDER la put, "
             "VENDER CORTO el activo e invertir K·e^(−rT). Al vencimiento la posición se cierra en 0."
         )
-    return {"izquierda": izq, "derecha": der, "diferencia": dif, "ganancia_hoy": abs(dif), "estrategia": estrategia}
+    if D > 0 and abs(dif) >= 1e-6:
+        if dif > 0:
+            estrategia += (
+                f" Dividendos: como tienes la acción, los recibes; úsalos para pagar la parte del préstamo que vence en "
+                f"cada fecha de dividendo (en total pides prestado K·e^(−rT) + VP(div) = {K * math.exp(-r * T) + D:,.4f})."
+            )
+        else:
+            estrategia += (
+                f" Dividendos: como vendiste corto la acción, debes pagarlos tú; invierte hoy VP(div) = {D:,.4f} "
+                f"en depósitos que venzan en cada fecha de dividendo."
+            )
+    return {"izquierda": izq, "derecha": der, "diferencia": dif, "ganancia_hoy": abs(dif), "estrategia": estrategia, "vp_div": D}
 
 
 def pago(ST: np.ndarray, K: float, tipo: str = CALL) -> np.ndarray:

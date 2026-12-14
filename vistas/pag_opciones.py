@@ -292,8 +292,10 @@ with t_iv:
     out = op.paridad_put_call(c_mkt, p_mk2, S, K, T, r, q, divs)
     j1, j2, j3 = st.columns(3)
     j1.metric("c + K·e^(−rT)", f"{out['izquierda']:,.4f}")
-    j2.metric("p + S·e^(−qT)", f"{out['derecha']:,.4f}")
+    j2.metric("p + S − VP(div)" if divs else "p + S·e^(−qT)", f"{out['derecha']:,.4f}")
     j3.metric("Ganancia de arbitraje hoy", f"{out['ganancia_hoy']:,.4f}")
     (st.success if out["ganancia_hoy"] < 1e-6 else st.warning)(out["estrategia"])
+    if divs:
+        st.caption(f"VP de los dividendos = {out['vp_div']:,.4f}. Forma equivalente del curso: c + D + K·e^(−rT) = p + S₀.")
     if estilo_op == op.AMERICANA:
         st.caption("Para opciones americanas la paridad es una desigualdad: S·e^(−qT) − K ≤ C − P ≤ S − K·e^(−rT) (sin dividendos).")
