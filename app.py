@@ -14,6 +14,7 @@ paginas = st.navigation(
         st.Page("vistas/pag_forwards.py", title="Forwards: valorización y réplica", icon="⚖️"),
         st.Page("vistas/pag_tasas.py", title="Tasas forward desde la curva spot", icon="📈"),
         st.Page("vistas/pag_fra.py", title="Valorización de un FRA", icon="🏦"),
+        st.Page("vistas/pag_opciones.py", title="Valorización de opciones", icon="🎯"),
     ]
 )
 paginas.run()

@@ -82,3 +82,38 @@ def test_ejercicio_fra_guia():
     assert not at.exception
     valor = next(m.value for m in at.metric if m.label == "Valor de tu posición")
     assert valor == "-36.19"
+
+
+SUBY_OP = [
+    "Acción sin dividendos",
+    "Acción con dividend yield (q)",
+    "Acción con dividendos discretos",
+    "Divisa (q = tasa extranjera)",
+    "Futuro (modelo de Black)",
+]
+
+
+@pytest.mark.parametrize("suby", SUBY_OP)
+@pytest.mark.parametrize("estilo", ["Europea", "Americana"])
+@pytest.mark.parametrize("tipo", ["Call", "Put"])
+def test_pagina_opciones(suby, estilo, tipo):
+    at = _app("vistas/pag_opciones.py")
+    at.radio(key="in_op_suby").set_value(suby).run()
+    at.radio(key="in_op_estilo").set_value(estilo).run()
+    at.radio(key="in_op_tipo").set_value(tipo).run()
+    assert not at.exception
+    assert len(at.metric) >= 3
+
+
+@pytest.mark.parametrize("var", ["Volatilidad σ", "Plazo T"])
+def test_opciones_sensibilidad(var):
+    at = _app("vistas/pag_opciones.py")
+    at.radio(key="in_op_estilo").set_value("Americana").run()
+    at.radio(key="in_op_sens_var").set_value(var).run()
+    assert not at.exception
+
+
+def test_opciones_ejemplo_hull_en_pagina():
+    at = _app("vistas/pag_opciones.py")
+    # Valores por defecto: S = 42, K = 40, r = 10 %, σ = 20 %, T = 0,5 → c ≈ 4,7594
+    assert at.metric[0].value == "4.7594"
